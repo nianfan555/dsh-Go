@@ -166,7 +166,6 @@ object ChrootLaunch {
             lines += "mkdir -p $r$guest 2>/dev/null"
             lines += "mountpoint -q $r$guest 2>/dev/null || mount --bind ${quote(host)} $r$guest 2>/dev/null"
         }
-        lines += ":"
         return lines
     }
 
