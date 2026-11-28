@@ -32,10 +32,12 @@ class ChrootLaunchTest {
         assertEquals(3, plan.argv.size)
         assertEquals(su, plan.argv[0])
         assertEquals("-c", plan.argv[1])
-        // The chroot line is the script's last one and it names the new root; the
-        // exact joining is exercised end to end on a device, not asserted here.
-        assertTrue(plan.argv[2].trimEnd().lines().last().contains("chroot"))
-        assertTrue(plan.argv[2].contains(root))
+        // The launcher is the script's last line, one command: new root, then the guest
+        // argv word for word. `steps + "a" + "b"` would have split it across lines.
+        assertEquals(
+            "exec chroot " + quoteOf(root) + " " + plan.guest.joinToString(" ") { quoteOf(it) },
+            plan.argv[2].trimEnd().lines().last(),
+        )
     }
 
     @Test fun bindsBecomeRealMounts() {
