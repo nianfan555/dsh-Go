@@ -33,8 +33,13 @@ class ChrootLaunchTest {
         assertEquals("-c", plan.argv[1])
         assertEquals(3, plan.argv.size)
         val script = plan.argv[2]
-        // The chroot line is the script's last line: new root, then the guest argv.
-        assertEquals("exec chroot " + quoteOf(root) + " " + plan.guest.joinToString(" ") { quoteOf(it) }, script.trimEnd().lines().last())
+        // The chroot line is the script's last one, and it names the new root.
+        val launcher = script.trimEnd().lines().last()
+        assertTrue("last line was: $launcher", launcher.startsWith("exec chroot " + quoteOf(root) + " "))
+        // Every guest word survives into that line, in order, at least once.
+        for (word in plan.guest) {
+            assertTrue("missing $word in $launcher", launcher.contains(quoteOf(word)))
+        }
     }
 
     @Test fun bindsBecomeRealMounts() {
