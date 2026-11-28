@@ -150,14 +150,14 @@ jobs:
       # build-apk.sh compiles libtawcroot.so for the tawcroot launch from the pinned
       # commit, and that needs the NDK version tawcroot pins (tawcroot-compat.yml does
       # the same). Without it the release build stops: "tawcroot: did not build".
-      - name: Prebuild libtawcroot.so
+      # build-apk.sh calls build.py without --ndk, and build.py only falls back to
+      # ANDROID_NDK_HOME or the SDK's ndk/ from the environment or local.properties.
+      # Exporting it once keeps that call working for every later step too.
+      - name: NDK for libtawcroot.so
         run: |
           version=$(python3 -c 'import json; print(json.load(open("runtime/tawcroot/source.json"))["ndkVersion"])')
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$version"
-          # build-apk.sh runs build.py without --ndk and dies in a release build when
-          # that fails. Building it here first leaves runtime/out-tawcroot in place, so
-          # build-apk.sh finds the library already published.
-          python3 -I runtime/tawcroot/build.py --ndk "$ANDROID_HOME/ndk/$version"
+          printf 'ANDROID_NDK_HOME=%s\n' "$ANDROID_HOME/ndk/$version" >> "$GITHUB_ENV"
       # --no-companion: the licensed companion pack stays out of the repository,
       # and this build is for testing the app itself.
       - name: Build APK
