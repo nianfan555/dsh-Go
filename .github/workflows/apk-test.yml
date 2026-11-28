@@ -58,9 +58,12 @@ jobs:
         run: |
           set -euo pipefail
           want="runtime-$ABI"
-          # Newest finished runs of any workflow on this commit, excluding this one.
+          # Newest successful runs on this branch, excluding this one. Matching the exact
+          # commit would almost never hit: any commit touching this workflow (its own fix,
+          # a rebase) changes the sha while the runtime bytes stay identical — it depends
+          # on runtime/, not on the GitHub config. The uploaded bundle is verified below.
           runs=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" \
-            "https://api.github.com/repos/${{ github.repository }}/actions/runs?head_sha=${{ github.sha }}&per_page=100" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/runs?branch=${{ github.ref_name }}&per_page=100" \
             | python3 -c 'import json,sys; d=json.load(sys.stdin); print("\n".join(str(r["id"]) for r in d.get("workflow_runs",[]) if r["id"] != '${{ github.run_id }}' and r.get("status") == "completed" and r.get("conclusion") == "success"))')
           for id in $runs; do
             found=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" \
