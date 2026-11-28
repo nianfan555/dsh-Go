@@ -109,8 +109,10 @@ object ChrootLaunch {
         val guest = withGuestCwd(prootArgv.drop(envAt), guestCwd)
         val steps = mountSteps(rootfs, binds)
         // The guest command is the same argv chroot(1) gets after the new root.
-        val script = (steps + "exec chroot " + quote(rootfs) + " " + guest.joinToString(" ") { quote(it) })
-            .joinToString("\n")
+        // Build the launcher as one string first: `steps + "a" + "b"` would append each
+        // piece as its own list element, splitting the command across lines.
+        val launcher = "exec chroot " + quote(rootfs) + " " + guest.joinToString(" ") { quote(it) }
+        val script = (steps + launcher).joinToString("\n")
         // `su -c` takes exactly one shell command on Magisk, KernelSU and APatch.
         return Plan(listOf(su, "-c", script), rootfs, guest)
     }
