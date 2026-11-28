@@ -30,8 +30,9 @@ class ChrootLaunchTest {
         assertEquals("-c", plan.argv[1])
         assertEquals(3, plan.argv.size)
         val script = plan.argv[2]
-        // The guest command is passed to chroot(1) verbatim, after the new root.
-        assertTrue(script.contains("exec chroot '$root' '/usr/bin/env' '-i' 'HOME=/root' 'TZ=Asia/Shanghai' '/bin/sh' '-c'"))
+        // The guest command is passed to chroot(1) verbatim, after the new root. `--cwd`
+        // rides inside the guest shell's script, so the quote boundary sits right there.
+        assertTrue(script.contains("exec chroot '$root' '/usr/bin/env' '-i' 'HOME=/root' 'TZ=Asia/Shanghai' '/bin/sh' '-c' 'cd "))
         // PRoot's own prefix never reaches the guest.
         assertFalse(script.contains("libproot.so"))
         assertFalse(script.contains("--kill-on-exit"))
@@ -60,8 +61,11 @@ class ChrootLaunchTest {
 
     @Test fun cwdBecomesACdInTheGuestShell() {
         val plan = ChrootLaunch.prepare(root, su, proot())
-        // chroot(1) chdirs to the new root; --cwd=/root is restored in the guest shell.
-        assertTrue(plan.argv[2].contains("cd '/root' || exit 1; "))
+        // chroot(1) chdirs to the new root; --cwd=/root is restored in the guest shell,
+        // which is why the guest's last element carries the prefix.
+        assertEquals("cd '/root' || exit 1; $command", plan.guest.last())
+        // Nothing inside the guest argv is re-quoted into the shell word a second time.
+        assertFalse(plan.argv[2].contains("cd '/root' || exit 1; $command"))
     }
 
     @Test fun unknownProotFlagsStayOnProot() {
