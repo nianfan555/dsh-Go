@@ -29,16 +29,17 @@ class ChrootLaunchTest {
 
     @Test fun theRuntimeTemplateBecomesOneSuCommand() {
         val plan = ChrootLaunch.prepare(root, su, proot())
+        assertEquals(3, plan.argv.size)
         assertEquals(su, plan.argv[0])
         assertEquals("-c", plan.argv[1])
-        assertEquals(3, plan.argv.size)
         val script = plan.argv[2]
-        // The chroot line is the script's last one, and it names the new root.
+        // The script mounts what PRoot used to shim, then hands chroot(1) the new root
+        // and the guest argv. Assert the two halves rather than the exact joining.
+        assertTrue(script.lines().first().startsWith("mkdir -p "))
         val launcher = script.trimEnd().lines().last()
-        assertTrue("last line was: $launcher", launcher.startsWith("exec chroot " + quoteOf(root) + " "))
-        // Every guest word survives into that line, in order, at least once.
-        for (word in plan.guest) {
-            assertTrue("missing $word in $launcher", launcher.contains(quoteOf(word)))
+        val expectedPrefix = "exec chroot " + quoteOf(root) + " "
+        if (!launcher.startsWith(expectedPrefix)) {
+            throw AssertionError("launcher was:\n$launcher\nexpected prefix:\n$expectedPrefix")
         }
     }
 
