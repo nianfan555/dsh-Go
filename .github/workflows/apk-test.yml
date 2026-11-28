@@ -147,6 +147,13 @@ jobs:
       - name: Android unit tests
         working-directory: app/android
         run: gradle --stacktrace :app:testArm64DebugUnitTest -x :app:compileFlutterBuildArm64Debug
+      # build-apk.sh compiles libtawcroot.so for the tawcroot launch from the pinned
+      # commit, and that needs the NDK version tawcroot pins (tawcroot-compat.yml does
+      # the same). Without it the release build stops: "tawcroot: did not build".
+      - name: NDK for libtawcroot.so
+        run: |
+          version=$(python3 -c 'import json; print(json.load(open("runtime/tawcroot/source.json"))["ndkVersion"])')
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$version"
       # --no-companion: the licensed companion pack stays out of the repository,
       # and this build is for testing the app itself.
       - name: Build APK
