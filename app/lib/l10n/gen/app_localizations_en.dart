@@ -14977,6 +14977,24 @@ class L10nEn extends L10n {
       'This build doesn’t include tawcroot, or the phone runs a version older than Android 10.';
 
   @override
+  String get phoneChrootEngine => 'chroot (real root) launch';
+
+  @override
+  String get phoneChrootHint =>
+      'Off by default; a change applies on the next start. Exclusive with direct launch and tawcroot fast launch. Runs the local engine in a real chroot through the system root (Magisk / KernelSU / APatch) instead of PRoot: no ptrace, no path translation, the fastest start, and apt and package installs behave closest to native. The trade-off is that processes inside the container run as uid 0 and are no longer confined by the app sandbox. If it can’t start, the app goes back to compatible launch on its own.';
+
+  @override
+  String get phoneChrootFailedHint =>
+      'chroot didn’t start on this phone, so compatible launch is used. Stop the engine and turn this on to try again.';
+
+  @override
+  String get phoneChrootUnavailable =>
+      'This phone has no usable root (no su found), or runs a version older than Android 8.';
+
+  @override
+  String get phoneChrootNoRoot => 'No su found: chroot needs a root grant from Magisk, KernelSU or APatch.';
+
+  @override
   String get phoneLaunchTawcroot => 'tawcroot';
 
   @override

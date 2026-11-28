@@ -14186,6 +14186,22 @@ class L10nZh extends L10n {
   String get phoneTawcUnavailable => '这个安装包不含 tawcroot，或系统低于 Android 10。';
 
   @override
+  String get phoneChrootEngine => 'chroot 真根启动';
+
+  @override
+  String get phoneChrootHint =>
+      '默认关闭，改动下次启动生效，和「直接启动」「tawcroot 加速启动」互斥。用系统 root（Magisk / KernelSU / APatch）的 chroot 代替 PRoot 运行本机引擎：没有 ptrace 和路径翻译，启动最快，apt 和装包也最接近原生。代价是容器里的进程以 uid 0 运行，不再受应用沙箱限制。启动失败会自动改回兼容启动。';
+
+  @override
+  String get phoneChrootFailedHint => '这台手机上 chroot 没有启动成功，已改用兼容启动。停止引擎后打开可再试一次。';
+
+  @override
+  String get phoneChrootUnavailable => '这台手机没有可用的 root（未找到 su），或系统低于 Android 8。';
+
+  @override
+  String get phoneChrootNoRoot => '没有找到 su，chroot 需要 Magisk / KernelSU / APatch 的 root 授权。';
+
+  @override
   String get phoneLaunchTawcroot => 'tawcroot';
 
   @override
