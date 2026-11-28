@@ -132,6 +132,13 @@ jobs:
         with:
           name: runtime-out-${{ inputs.flavor }}
           path: runtime/out
+      # local.properties is gitignored, and settings.gradle.kts reads it before anything
+      # else runs: without it Gradle fails on the first line of the build.
+      - name: Flutter plugins and local.properties
+        working-directory: app
+        run: |
+          flutter pub get --enforce-lockfile
+          printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$ANDROID_HOME" "$FLUTTER_ROOT" > android/local.properties
       - name: Localized strings and guide are in sync
         run: |
           python3 app/tool/l10n_merge.py --check
