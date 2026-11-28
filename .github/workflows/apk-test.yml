@@ -88,10 +88,12 @@ jobs:
           curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
             "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/${{ steps.pick.outputs.artifact_id }}/zip" -o /tmp/runtime.zip
           unzip -q -o /tmp/runtime.zip -d /tmp/runtime
-          # The artifact holds the runtime/out tree itself, so its children land in out/.
-          mkdir -p runtime/out
-          cp -a /tmp/runtime/. runtime/out/
-          ls runtime/out
+          # The Runtime workflow uploads runtime/out/<abi> as that tree's contents, so the
+          # ABI directory itself has to be recreated: check_runtime_bundle reads
+          # runtime/out/<abi>/assets/runtime/manifest.json.
+          mkdir -p "runtime/out/${{ inputs.flavor == 'x64' && 'x86_64' || 'arm64-v8a' }}"
+          cp -a /tmp/runtime/. "runtime/out/${{ inputs.flavor == 'x64' && 'x86_64' || 'arm64-v8a' }}/"
+          ls -la "runtime/out/${{ inputs.flavor == 'x64' && 'x86_64' || 'arm64-v8a' }}"
       - name: Build the runtime
         if: steps.pick.outputs.source != 'artifact'
         run: runtime/build-runtime.sh ${{ inputs.flavor == 'x64' && 'x86_64' || 'arm64-v8a' }}
