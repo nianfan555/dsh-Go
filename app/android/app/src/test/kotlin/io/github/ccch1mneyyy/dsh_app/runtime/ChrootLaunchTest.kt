@@ -19,6 +19,9 @@ class ChrootLaunchTest {
     )
     private val guest = listOf("/usr/bin/env", "-i", "HOME=/root", "TZ=Asia/Shanghai", "/bin/sh", "-c", command)
 
+    /** The shell word [ChrootLaunch] builds: single quotes, embedded ones escaped. */
+    private fun quoteOf(value: String) = "'" + value.replace("'", "'\\''") + "'"
+
     private fun proot(bindList: List<String> = binds, tail: List<String> = guest) = listOf(
         "$native/libproot.so", "--kill-on-exit", "--link2symlink", "--sysvipc", "-L", "-0",
         "--rootfs=$root", "--cwd=/root",
@@ -32,7 +35,10 @@ class ChrootLaunchTest {
         val script = plan.argv[2]
         // The guest command is passed to chroot(1) verbatim, after the new root. `--cwd`
         // rides inside the guest shell's script, so the quote boundary sits right there.
-        assertTrue(script.contains("exec chroot '$root' '/usr/bin/env' '-i' 'HOME=/root' 'TZ=Asia/Shanghai' '/bin/sh' '-c' 'cd "))
+        // The guest argv is passed to chroot(1) right after the new root, one quoted
+        // word each; the cd prefix from --cwd rides inside the last word.
+        val guestPart = "exec chroot " + quoteOf(root) + " " + plan.guest.joinToString(" ") { quoteOf(it) }
+        assertTrue(script.endsWith(guestPart))
         // PRoot's own prefix never reaches the guest.
         assertFalse(script.contains("libproot.so"))
         assertFalse(script.contains("--kill-on-exit"))
