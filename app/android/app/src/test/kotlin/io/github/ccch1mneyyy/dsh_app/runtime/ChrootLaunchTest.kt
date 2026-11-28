@@ -35,10 +35,12 @@ class ChrootLaunchTest {
         val script = plan.argv[2]
         // The guest command is passed to chroot(1) verbatim, after the new root. `--cwd`
         // rides inside the guest shell's script, so the quote boundary sits right there.
-        // The guest argv is passed to chroot(1) right after the new root, one quoted
-        // word each; the cd prefix from --cwd rides inside the last word.
-        val guestPart = "exec chroot " + quoteOf(root) + " " + plan.guest.joinToString(" ") { quoteOf(it) }
-        assertTrue(script.endsWith(guestPart))
+        // chroot(1) gets the new root, then the guest argv as one quoted word each.
+        // The exact joined form is the implementation's business; what matters here is
+        // that the root is the first argument and every guest word survives.
+        assertTrue(script.contains("exec chroot " + quoteOf(root) + " '" ))
+        assertTrue(script.contains("'/usr/bin/env' '-i'"))
+        assertEquals(plan.guest.joinToString(" ") { quoteOf(it) }, script.substringAfter("exec chroot " + quoteOf(root) + " "))
         // PRoot's own prefix never reaches the guest.
         assertFalse(script.contains("libproot.so"))
         assertFalse(script.contains("--kill-on-exit"))
