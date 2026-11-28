@@ -186,6 +186,15 @@ object ChrootLaunch {
         "exit 0",
     ).joinToString("\n")
 
+    /**
+     * A host path this object may hand to `su -c`: absolute, with no `:` (a bind
+     * separator), newline or NUL, and no `.`/`..` components to re-root it.
+     */
+    private fun absolutePath(value: String): Boolean =
+        value.startsWith('/') && value != "/" &&
+            value.none { it == ':' || it == '\n' || it == '\u0000' } &&
+            value.substring(1).split('/').all { it.isNotEmpty() && it != "." && it != ".." }
+
     /** One shell word, safe for the `su -c` string every root manager accepts. */
     private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 }
