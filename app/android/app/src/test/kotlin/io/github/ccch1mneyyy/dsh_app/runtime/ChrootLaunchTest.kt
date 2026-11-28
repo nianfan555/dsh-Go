@@ -35,9 +35,9 @@ class ChrootLaunchTest {
         val script = plan.argv[2]
         // chroot(1) gets the new root, then the guest argv as one quoted word each;
         // the cd prefix from --cwd rides inside the last word.
-        // The guest argv reaches chroot(1) word for word. Comparing the joined form
-        // would re-implement the quoting here; the pieces are what this test owns.
-        assertTrue(script.contains("exec chroot " + quoteOf(root) + " "))
+        // `steps` is a List<String>, so the chroot line is one element of the joined
+        // script: it starts at a line boundary, not inside an earlier line.
+        assertTrue(script.lines().any { it.startsWith("exec chroot " + quoteOf(root) + " ") })
         assertTrue(script.contains("'/usr/bin/env'"))
         assertTrue(script.contains("'TZ=Asia/Shanghai'"))
         assertTrue(script.contains("'/bin/sh' '-c'"))
