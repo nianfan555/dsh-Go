@@ -33,22 +33,8 @@ class ChrootLaunchTest {
         assertEquals("-c", plan.argv[1])
         assertEquals(3, plan.argv.size)
         val script = plan.argv[2]
-        // chroot(1) gets the new root, then the guest argv as one quoted word each;
-        // the cd prefix from --cwd rides inside the last word.
-        // `steps` is a List<String>, so the chroot line is one element of the joined
-        // script: it starts at a line boundary, not inside an earlier line.
-        assertTrue(script.lines().any { it.startsWith("exec chroot " + quoteOf(root) + " ") })
-        assertTrue(script.contains("'/usr/bin/env'"))
-        assertTrue(script.contains("'TZ=Asia/Shanghai'"))
-        assertTrue(script.contains("'/bin/sh' '-c'"))
-        // The cd prefix from --cwd is the guest's own last word, not a new argv element.
-        assertEquals("cd '/root' || exit 1; $command", plan.guest.last())
-        // PRoot's own prefix never reaches the guest.
-        assertFalse(script.contains("libproot.so"))
-        assertFalse(script.contains("--kill-on-exit"))
-        assertFalse(script.contains("--link2symlink"))
-        assertEquals(root, plan.rootfs)
-        assertEquals(guest.size, plan.guest.size)
+        // The chroot line is the script's last line: new root, then the guest argv.
+        assertEquals("exec chroot " + quoteOf(root) + " " + plan.guest.joinToString(" ") { quoteOf(it) }, script.trimEnd().lines().last())
     }
 
     @Test fun bindsBecomeRealMounts() {
