@@ -60,8 +60,15 @@ object ChrootLaunch {
         else -> null
     }
 
-    /** First executable `su` on this device; null when the phone is not rooted. */
-    fun suPath(probe: (String) -> Boolean = { File(it).canExecute() }): String? =
+    /**
+     * First `su` on this device; null when the phone is not rooted.
+     *
+     * Presence, not `canExecute`: the app runs in an untrusted SELinux domain, where
+     * `access(X_OK)` on the root manager's su is denied under Enforcing even though
+     * `su -c` itself is allowed (that is the whole point of a root manager). The launch
+     * is what proves su really works, and a failed launch falls back to PRoot.
+     */
+    fun suPath(probe: (String) -> Boolean = { File(it).exists() }): String? =
         SU_PATHS.firstOrNull(probe)
 
     /**
