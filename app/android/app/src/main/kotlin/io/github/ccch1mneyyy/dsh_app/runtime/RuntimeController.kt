@@ -735,6 +735,21 @@ class RuntimeController private constructor(private val app: Context) : DshProce
                         }
                         return@execute
                     }
+                    if (launched?.chroot == true && stopGen < gen && !resetting) {
+                        // The root shell refused or the guest died at once (no su grant, a
+                        // mount the kernel rejected, an SELinux denial). Untrusted-app to
+                        // root is the app's own decision to leave alone: fall back instead
+                        // of retrying, and say why.
+                        val runtime = manifest.runtimeVersion
+                        if (prefs.getString(K_CHROOT_FAILED, null) != runtime) {
+                            prefs.edit().putString(K_CHROOT_FAILED, runtime).apply()
+                            log("[dsh-app] chroot launch failed (${e.message ?: e.javaClass.simpleName}); starting again with compatible launch", "system")
+                            error = null
+                            setPhase(Phase.STARTING)
+                            restartNow("with compatible launch")
+                        }
+                        return@execute
+                    }
                     val startupError = launched?.startupError
                     if (startupError == null && stopGen >= gen) {
                         // A cancelled preparation can throw before a waiter exists.
@@ -1206,6 +1221,17 @@ class RuntimeController private constructor(private val app: Context) : DshProce
                 prefs.edit().putString(K_TAWC_FAILED, manifest.runtimeVersion).apply()
                 log("[dsh-app] tawcroot launch failed (exit $code${source.startupError?.let { ": $it" } ?: ""}); starting again with compatible launch", "system")
                 // A startup deadline already published its card and STOPPING: this retry replaces both.
+                error = null
+                setPhase(Phase.STARTING)
+                restartNow("with compatible launch")
+                return
+            }
+            if (source.chroot && readyAt == null && !expected && stopGen < runGen) {
+                // The root shell or the chroot guest never got DSH up (no su grant, a mount the
+                // kernel refused, an SELinux denial). Same retreat as tawcroot: PRoot for this
+                // runtime, no failure card, and turning the switch off and on tries again.
+                prefs.edit().putString(K_CHROOT_FAILED, manifest.runtimeVersion).apply()
+                log("[dsh-app] chroot launch failed (exit $code${source.startupError?.let { ": $it" } ?: ""}); starting again with compatible launch", "system")
                 error = null
                 setPhase(Phase.STARTING)
                 restartNow("with compatible launch")
