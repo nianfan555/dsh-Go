@@ -254,8 +254,12 @@ class DshProcess(
         if (directFallbackReason == DirectLaunch.INCOMPATIBLE) listener.onLog("[dsh-app] direct fallback: proot hard-link backing files need compatible launch; user preference and data retained", "system")
         if (directFallbackReason == DirectLaunch.FAILED) listener.onLog("[dsh-app] direct fallback: direct launch failed before with this runtime; turn Direct on again to retry", "system")
         if (directFallbackReason == TawcrootLaunch.FAILED) listener.onLog("[dsh-app] tawcroot fallback: tawcroot failed to start before with this runtime; turn tawcroot on again to retry", "system")
-        if (directFallbackReason == ChrootLaunch.FAILED) listener.onLog("[dsh-app] chroot fallback: chroot failed to start before with this runtime; turn chroot on again to retry", "system")
-        if (directFallbackReason == ChrootLaunch.NO_ROOT) listener.onLog("[dsh-app] chroot fallback: no su in /system/bin, /system/xbin, /sbin or the Magisk/KernelSU paths; compatible launch this time", "system")
+        // One line per reason: "why is chroot off" must never need a source read.
+        if (directFallbackReason == ChrootLaunch.FAILED) listener.onLog("[dsh-app] chroot off: this runtime failed to start under chroot before; turn the switch off and on to retry", "system")
+        else if (directFallbackReason == ChrootLaunch.NO_ROOT) listener.onLog("[dsh-app] chroot off: no su found in /system/bin, /system/xbin, /sbin or the Magisk/KernelSU paths", "system")
+        else if (directFallbackReason == ChrootLaunch.MISSING_RUNTIME) listener.onLog("[dsh-app] chroot off: this runtime has no chroot binary or no /bin/sh", "system")
+        else if (directFallbackReason == ChrootLaunch.API_TOO_OLD) listener.onLog("[dsh-app] chroot off: Android $android.os.Build.VERSION.SDK_INT is below the API this launch needs", "system")
+        else if (directFallbackReason == ChrootLaunch.UNSUPPORTED) listener.onLog("[dsh-app] chroot off: ABI ${manifest.abi} is not one this launch supports", "system")
         listener.onLog("[dsh-app] launch method: ${if (chroot) "chroot" else if (tawc) "tawcroot" else if (direct) "direct-glibc" else "proot"}${if ((directEngine || tawcEngine || chrootEngine) && safe) " (safe recovery)" else ""}", "system")
         listener.onLog("[dsh-app] launching ${builder.command().joinToString(" ") { redact(it) }}", "system")
         // stop() came in while this was being prepared: don't launch at all.
