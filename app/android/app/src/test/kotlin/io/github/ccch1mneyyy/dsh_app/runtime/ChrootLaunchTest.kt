@@ -58,14 +58,16 @@ class ChrootLaunchTest {
         assertFalse(script.contains("mount --bind '$root' $root"))
     }
 
-    @Test fun deviceNodesLiveOnATmpfs() {
+    @Test fun deviceNodesComeFromTheHost() {
         val script = prepare().argv[2]
-        // /data is mounted nodev, so a node that lives there cannot be opened: `>/dev/null`
-        // would fail for the whole guest, and Node's spawn with stdio ignore with it.
-        assertTrue(script.contains("mount -t tmpfs -o mode=755 tmpfs $root/dev"))
-        assertTrue(script.contains("mknod $root/dev/null c 1 3"))
-        assertTrue(script.contains("mknod $root/dev/urandom c 1 9"))
+        // A node created in the rootfs cannot be opened (nodev mount, and the device
+        // cgroup refuses a fresh node), so `>/dev/null` fails for the whole guest.
+        // The host's /dev is bound instead, as PRoot's `-b /dev` did.
+        assertTrue(script.contains("mount -o bind /dev $root/dev"))
+        assertFalse(script.contains("mknod"))
         assertFalse(script.contains("cp -a /dev/"))
+        // Toybox reads `--bind` on a file target as a loop device.
+        assertFalse(script.contains("mount --bind /dev/null"))
     }
 
     @Test fun rootGuestSkipsSetpriv() {
@@ -156,5 +158,25 @@ class ChrootLaunchTest {
 
     @Test fun rootfsAliasIsNotMounted() {
         assertFalse(prepare(binds + "$root:$root").argv[2].contains("mount --bind -- '$root'"))
+    }
+
+    @Test fun anEngineLeftByAPreviousLaunchIsStoppedBeforeTheNewOneStarts() {
+        val script = prepare().argv[2]
+        val lines = script.trimEnd().lines()
+        // A chroot guest outlives the app in the root shell's domain, where the app's own
+        // sweep cannot see it; its session leases then block the next engine. The root shell
+        // names them by /proc/PID/root in a single `ls`, before anything else it does, and
+        // the guest still starts last.
+        assertEquals(
+            "leftover=\$(ls -l /proc/[0-9]*/root 2>/dev/null | awk -v t=" + quoteOf(root) +
+                " '\$10 == t { split(\$8, a, \"/\"); print a[3] }')",
+            lines[0],
+        )
+        assertTrue(lines.contains("  kill -TERM \$leftover 2>/dev/null"))
+        // A guest that ignores SIGTERM must not keep the new engine from starting.
+        assertTrue(lines.contains("  kill -KILL \$leftover 2>/dev/null"))
+        assertTrue(lines.last().startsWith("exec chroot " + quoteOf(root) + " "))
+        // Only the rootfs identifies it: the app cannot read the guest's environ or cwd.
+        assertFalse(script.contains("DSH_GO_RUNTIME_ROOT"))
     }
 }

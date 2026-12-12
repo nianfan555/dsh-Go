@@ -17,8 +17,10 @@ import java.io.File
  *   ([L2sMigration], the same migration the Direct launch uses).
  * - `/dev` layout, which PRoot shimmed, must exist in the rootfs.
  *
- * The root shell drops back to the app's uid/gid before exec'ing the guest, so
- * the existing [RuntimeProcessOwnership] stop path works unchanged.
+ * The root shell drops back to the app's uid/gid before exec'ing the guest, so the
+ * guest still writes app-owned files. Its SELinux domain stays the root shell's,
+ * though, which is why the app's own [RuntimeProcessOwnership] sweep cannot see it:
+ * the launch script reaps what an earlier launch left behind instead ([reapSteps]).
  */
 object ChrootLaunch {
     /** Fallback reasons, shaped like [TawcrootLaunch]'s constants. */
@@ -36,12 +38,6 @@ object ChrootLaunch {
 
     /** Guest pid file, relative to the rootfs; the launch command writes it. */
     const val PID_FILE = "tmp/dsh-web.pid"
-
-    /** Device nodes the guest expects, as name to major/minor (same numbers as Linux). */
-    private val DEVICE_NODES = listOf(
-        Triple("null", 1, 3), Triple("zero", 1, 5), Triple("full", 1, 7),
-        Triple("random", 1, 8), Triple("urandom", 1, 9), Triple("tty", 5, 0),
-    )
 
     data class Plan(
         /** One `su` argument list: every step below, then the guest command. */
@@ -123,7 +119,7 @@ object ChrootLaunch {
         }
         if (!absolutePath(guestCwd)) throw Unsupported("cwd")
         val guest = withGuestCwd(prootArgv.drop(envAt), guestCwd)
-        val steps = mountSteps(rootfs, binds)
+        val steps = reapSteps(rootfs) + mountSteps(rootfs, binds)
         // The guest command is the same argv chroot(1) gets after the new root.
         // Build the launcher as one string first: `steps + "a" + "b"` would append each
         // piece as its own list element, splitting the command across lines.
@@ -164,6 +160,33 @@ object ChrootLaunch {
     }
 
     /**
+     * Stop an engine a previous launch left behind before the new guest starts.
+     *
+     * A chroot guest is `su`'s child, not the app's, so it outlives the app process —
+     * an Android kill, a crash, a Stop that only reached the launcher — as a process
+     * reparented to init. Its `dsh web` keeps the session write leases it opened, and
+     * the next engine then cannot adopt those sessions: `session/writer-held`,
+     * 「这个对话正在别处使用」, for every chat the old engine had opened.
+     *
+     * The app's own /proc sweep cannot name them: the guest runs in the root shell's
+     * SELinux domain, not the app's, so the app's uid-level reads of `environ`/`cwd`
+     * come back denied. This script already runs as root, where `/proc/PID/root` names
+     * exactly the guests of this rootfs — engine, its shells and its tools alike.
+     * SIGTERM first, so `dsh web` disposes its sessions and releases the leases.
+     */
+    private fun reapSteps(rootfs: String): List<String> = listOf(
+        // One `ls` names them all: a `readlink` per PID costs ~14 s on a phone.
+        "leftover=\$(ls -l /proc/[0-9]*/root 2>/dev/null | awk -v t=" + quote(rootfs) +
+            " '\$10 == t { split(\$8, a, \"/\"); print a[3] }')",
+        "if [ -n \"\$leftover\" ]; then",
+        "  echo \"[dsh-app] stopping an engine an earlier launch left behind: \$(echo \$leftover)\" >&2",
+        "  kill -TERM \$leftover 2>/dev/null",
+        "  i=0; while [ \$i -lt 3 ]; do sleep 1; kill -0 \$leftover 2>/dev/null || break; i=\$((i+1)); done",
+        "  kill -KILL \$leftover 2>/dev/null",
+        "fi",
+    )
+
+    /**
      * Everything a chroot needs that PRoot only needed `-b` for. Idempotent: a
      * re-launch after a kill finds the mounts already there.
      */
@@ -176,23 +199,17 @@ object ChrootLaunch {
         for (guest in listOf("/dev/pts", "/dev/shm")) {
             lines += "mkdir -p $r$guest 2>/dev/null"
         }
-        // /data is mounted nodev, so a device node that *lives* there cannot be opened:
-        // `>/dev/null` fails with EACCES for every process in the guest, and so does
-        // Node spawning anything with `stdio: 'ignore'`. A small tmpfs for /dev keeps
-        // the nodes real ones. Idempotent: the second launch finds the mount.
-        lines += "mountpoint -q $r/dev 2>/dev/null || mount -t tmpfs -o mode=755 tmpfs $r/dev 2>/dev/null"
+        // Android's /dev, bound like PRoot's `-b /dev`. A node that merely *lives* on
+        // /data cannot be opened: the mount is nodev, and a freshly `mknod`ed node is
+        // refused by the device cgroup, so `>/dev/null` fails with EACCES for every
+        // process in the guest — and Node's `spawn(..., stdio: 'ignore')` with it.
+        // The host's own nodes are the only ones that open.
+        // `--bind` is not usable here: toybox tries loop setup for a file target.
+        lines += "if mountpoint -q $r/dev 2>/dev/null; then : > $r/dev/null 2>/dev/null || umount $r/dev 2>/dev/null; fi"
+        lines += "mountpoint -q $r/dev 2>/dev/null || mount -o bind /dev $r/dev 2>/dev/null"
         lines += "mkdir -p $r/dev/pts $r/dev/shm 2>/dev/null"
         lines += "mountpoint -q $r/dev/pts 2>/dev/null || mount -t devpts -o mode=620,ptmxmode=666 devpts $r/dev/pts 2>/dev/null"
         lines += "mountpoint -q $r/dev/shm 2>/dev/null || mount -t tmpfs -o mode=1777 tmpfs $r/dev/shm 2>/dev/null"
-        for ((name, major, minor) in DEVICE_NODES) {
-            lines += "rm -f $r/dev/$name 2>/dev/null; " +
-                "mknod $r/dev/$name c $major $minor 2>/dev/null; chmod 666 $r/dev/$name 2>/dev/null"
-        }
-        lines += "ln -sfn pts/ptmx $r/dev/ptmx 2>/dev/null"
-        lines += "ln -sfn /proc/self/fd $r/dev/fd 2>/dev/null"
-        lines += "ln -sfn /proc/self/fd/0 $r/dev/stdin 2>/dev/null"
-        lines += "ln -sfn /proc/self/fd/1 $r/dev/stdout 2>/dev/null"
-        lines += "ln -sfn /proc/self/fd/2 $r/dev/stderr 2>/dev/null"
         // PRoot masked /sys/fs/selinux with an empty directory; a chroot mounts over it.
         lines += "mkdir -p $r/var/lib/dsh-app/empty 2>/dev/null"
         lines += "mountpoint -q $r/sys/fs/selinux 2>/dev/null || mount --bind $r/var/lib/dsh-app/empty $r/sys/fs/selinux 2>/dev/null"
